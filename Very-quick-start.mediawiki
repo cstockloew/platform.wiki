@@ -12,6 +12,20 @@ This page is intended as a ''very'' quick start into the development with univer
 * Two windows should appear:
 [[https://raw.githubusercontent.com/wiki/universAAL/platform/Screenshot_LightingSample.png]]
 
-If you run into problems, please check the [[Troubleshooting|https://github.com/universAAL/platform/wiki/RD-Troubleshooting]] page
+* If you run into problems, please check the [[Troubleshooting|https://github.com/universAAL/platform/wiki/RD-Troubleshooting]] page
 [[More info..|https://github.com/universAAL/platform/wiki/RD-Lighting-Example-2]]
+
+== Basic idea ==
+For two independent components to communicate with each other, you would normally write an interface with some methods, e.g.:
+<pre>
+    interface LightSources {
+	public void turnOn(int lightID);
+	public void turnOff(int lightID);
+	public void dim(int lightID, int percent);
+    }
+</pre>
+This interface (or the implementation of it) is then somehow "published", e.g. as OSGi service or as RESTful service.
+
+universAAL uses a different approach. There are many reasons for it, but this would go too far for now. universAAL takes the shift from ''behaviour'' to ''data''. Thus, instead of modelling the behaviour with some methods to call, we model the data that these methods manage or modify. In case of LightSources:
+
 
