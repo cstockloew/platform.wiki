@@ -46,7 +46,7 @@ There are two ways for two components to communicate with each other:
 * event-based via the universAAL context bus (asynchron using the publish-subscribe pattern)
 * call-based via the universAAL service bus
 
-== Context Bus ==
+== Sending context events ==
 If something has changed in your data model and you want to inform other components about it, you need to send a context event. This event basically contains the part of your data model that has changed. For example, if a light actuator has changed its brightness to 100 (in percent, so the light was turned on), the relevant part of your data model is:
 
  ''LightActuator'' - ''brightness'' - int
@@ -75,5 +75,9 @@ ContextPublisher cp = new DefaultContextPublisher(..);
 cp.publish(evt);
 </pre>
 
+[[More info..|https://github.com/universAAL/platform/wiki/RD-Managing-Context-Information]]
 
+[[Source code|https://github.com/universAAL/samples/blob/master/tutorials/tut.context.bus.publisher/src/main/java/org/universAAL/tutorials/context/bus/publisher/Activator.java]]
+
+== Receiving context events ==
 
