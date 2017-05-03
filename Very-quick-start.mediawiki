@@ -78,7 +78,7 @@ cp.publish(evt);
 [[Source code|https://github.com/universAAL/samples/blob/master/tutorials/tut.context.bus.publisher/src/main/java/org/universAAL/tutorials/context/bus/publisher/Activator.java]]
 
 === Receiving context events ===
-To receive context event you have to
+To receive context events you have to
 * register a callback (ContextSubscriber)
 * provide information about which events you are interested in (using a ContextEventPattern)
 
@@ -93,7 +93,7 @@ The restrictions most often used are:
 * MergedRestriction.getAllValuesRestriction(..) to say that a property must have a certain type
 * MergedRestriction.getFixedValueRestriction(..) to say that a property must have a certain value
 
-If we are interested int all changes for the value of all LightActuators, we have:
+If we are interested in all changes for the value of all LightActuators, we have:
 * the subject of the event must be of type LightActuator (= LightActuator.MY_URI)
 * the predicate of the event must be ''value'' (= LightActuator.PROP_VALUE)
 
