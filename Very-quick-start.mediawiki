@@ -18,7 +18,7 @@ This page is intended as a ''very'' quick start into the development with univer
 == Basic idea ==
 For two independent components to communicate with each other, you would normally write an interface with some methods, e.g.:
 <pre>
-    interface LightSources {
+    interface LightSource {
 	public void turnOn(int lightID);
 	public void turnOff(int lightID);
 	public void dim(int lightID, int percent);
@@ -26,6 +26,6 @@ For two independent components to communicate with each other, you would normall
 </pre>
 This interface (or the implementation of it) is then somehow "published", e.g. as OSGi service or as RESTful service.
 
-universAAL uses a different approach. There are many reasons for it, but this would go too far for now. universAAL takes the shift from ''behaviour'' to ''data''. Thus, instead of modelling the behaviour with some methods to call, we model the data that these methods manage or modify. In case of LightSources:
+universAAL uses a different approach. There are many reasons for it, but this would go too far for now. universAAL makes the paradigm shift from ''behaviour'' to ''data''. Thus, instead of modelling the behaviour with some methods to call, we model the data that these methods manage or modify. In case of LightSources we could have a class ''LightSource'' with a variable ''brightness'' that is type int.
 
 
