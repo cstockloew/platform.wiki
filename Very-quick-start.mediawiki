@@ -108,6 +108,16 @@ This way, we can construct the ContextEventPattern:
     ContextEvent.PROP_RDF_PREDICATE, LightActuator.PROP_HAS_VALUE));
 </pre>
 
+With the right restrictions, you can very detailled define how the event has to look like. There are many more possibilities besides AllValuesRestriction and FixedValueRestriction.
+
 [[More info..|https://github.com/universAAL/platform/wiki/RD-Managing-Context-Information]]<br>
 [[Source code|https://github.com/universAAL/samples/tree/master/tutorials/tut.context.bus.subscriber/src/main/java/org/universAAL/tutorials/context/bus/subscriber]]<br>
-[[More info on restrictions..|https://github.com/universAAL/middleware/wiki/Data-Representation]]
+[[More info on restrictions..|https://github.com/universAAL/middleware/wiki/Data-Representation#Type_expression]]
+
+=== Starting the Context Bus Tutorial ===
+* Go to ''Run Configurations -> OSGi Framework''. Select ''Tutorials-Context-Bus'' and click ''Run''
+
+You can play with the values in this tutorial. Whenever you make a change to the source, right-click on the project and select ''Run As -> Maven install''. Then restart the Run Configuration.
+
+Note: for the service bus tutorial, there is a ''tryout'' project which will start much faster and also contains some of the concepts used in this tutorial.
+
