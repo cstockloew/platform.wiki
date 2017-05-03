@@ -102,10 +102,10 @@ If we are interested int all changes for the value of all LightActuators, we hav
 This way, we can construct the ContextEventPattern:
 <pre>
  ContextEventPattern cep = new ContextEventPattern();
- // The subject of the event must be of type LightActuator
+
  cep.addRestriction(MergedRestriction.getAllValuesRestriction(
     ContextEvent.PROP_RDF_SUBJECT, LightActuator.MY_URI));
- // The predicate of the event must be the value LightActuator.PROP_HAS_VALUE
+
  cep.addRestriction(MergedRestriction.getFixedValueRestriction(
     ContextEvent.PROP_RDF_PREDICATE, LightActuator.PROP_HAS_VALUE));
 </pre>
