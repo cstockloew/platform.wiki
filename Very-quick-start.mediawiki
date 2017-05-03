@@ -1,0 +1,17 @@
+This page is intended as a ''very'' quick start into the development with universAAL. It is recommended that you also read the other wiki pages, but if you can't wait to start programming..
+
+== Development Environment Setup ==
+* Install JDK 8
+* Install Eclipse Neon Modelling Tools
+** Set JDK: in ''Window -> Preferences -> Java -> Installed JREs'', e.g. ''C:\Program Files\Java\jdk1.8.0_112''
+* Install universAAL tools for eclipse from ''-link to be provided-'' [[More info..|https://github.com/universAAL/tools.eclipse-plugins/wiki/AAL-Studio-overview-and-installation]]
+* After restarting Eclipse, the window "Development Environment Setup" appears<br>go with the default settings (importing may take a while). [[More info..|https://github.com/universAAL/tools.eclipse-plugins/wiki/Development-Environment-Setup]]
+
+== Starting the Lighting Sample ==
+* Go to ''Run Configurations -> OSGi Framework''. Select ''Example-Lighting-LATEST_Complete'' and click ''Run''<br>(the first time will take a while to start)
+* Two windows should appear:
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/Screenshot_LightingSample.png]]
+
+If you run into problems, please check the [[Troubleshooting|https://github.com/universAAL/platform/wiki/RD-Troubleshooting]] page
+[[More info..|https://github.com/universAAL/platform/wiki/RD-Lighting-Example-2]]
+
