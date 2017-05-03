@@ -7,7 +7,7 @@ This page is intended as a ''very'' quick start into the development with univer
 * Install universAAL tools for eclipse from ''-link to be provided-'' [[More info..|https://github.com/universAAL/tools.eclipse-plugins/wiki/AAL-Studio-overview-and-installation]]
 * After restarting Eclipse, the window "Development Environment Setup" appears<br>go with the default settings (importing may take a while). [[More info..|https://github.com/universAAL/tools.eclipse-plugins/wiki/Development-Environment-Setup]]
 
-== Starting the Lighting Sample ==
+=== Starting the Lighting Sample ===
 * Go to ''Run Configurations -> OSGi Framework''. Select ''Example-Lighting-LATEST_Complete'' and click ''Run''<br>(the first time will take a while to start)
 * Two windows should appear:
 [[https://raw.githubusercontent.com/wiki/universAAL/platform/Screenshot_LightingSample.png]]
@@ -46,7 +46,7 @@ There are two ways for two components to communicate with each other:
 * event-based via the universAAL context bus (asynchron using the publish-subscribe pattern)
 * call-based via the universAAL service bus
 
-== Sending context events ==
+=== Sending context events ===
 If something has changed in your data model and you want to inform other components about it, you need to send a context event. This event basically contains the part of your data model that has changed. For example, if a light actuator has changed its brightness to 100 (in percent, so the light was turned on), the relevant part of your data model is:
 
  ''LightActuator'' - ''brightness'' - int
@@ -79,5 +79,5 @@ cp.publish(evt);
 
 [[Source code|https://github.com/universAAL/samples/blob/master/tutorials/tut.context.bus.publisher/src/main/java/org/universAAL/tutorials/context/bus/publisher/Activator.java]]
 
-== Receiving context events ==
+=== Receiving context events ===
 
