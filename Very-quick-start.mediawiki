@@ -37,8 +37,7 @@ Please use the ontology modelling tool (in Eclipse: ''AAL Studio -> Create a new
 
 One thing you need to know (and that is taken care of by the ontology modelling tool) is, that every part of the ontology is identified by a [[URI|https://en.wikipedia.org/wiki/Uniform_Resource_Identifier]]. Every class has a URI, and every property has a URI. This is necessary to uniquely identify this element and is often used to reference this element. The URI of a class is defined by a field ''classname.MY_URI'', e.g. ''LightActuator.MY_URI''. The URI of a property is defined by a field ''PROP_propname'', e.g. ''PROP_VALUE''.
 
-Note: not every data model is an ontology, you should actually plan quite some time into it to make it a good ontology and ensure that it is used by others. Most importantly, your ontology should be usable by ''all'' components in a certain domain, not only by your components. If you write a calendar, try to model a calendar, and not the parts of a calendar that is covered by your app. [[More info..|https://github.com/universAAL/platform/wiki/RD-Understanding-Ontologies]]
-
+Note: not every data model is an ontology, you should actually plan quite some time into it to make it a good ontology and ensure that it is used by others. Most importantly, your ontology should be usable by ''all'' components in a certain domain, not only by your components. If you write a calendar, try to model a calendar, and not the parts of a calendar that is covered by your app. [[More info..|https://github.com/universAAL/platform/wiki/RD-Understanding-Ontologies]]<br>
 [[Examples|https://github.com/universAAL/ontology/wiki]]
 
 == Communication between components ==
@@ -75,8 +74,7 @@ ContextPublisher cp = new DefaultContextPublisher(..);
 cp.publish(evt);
 </pre>
 
-[[More info..|https://github.com/universAAL/platform/wiki/RD-Managing-Context-Information]]
-
+[[More info..|https://github.com/universAAL/platform/wiki/RD-Managing-Context-Information]]<br>
 [[Source code|https://github.com/universAAL/samples/blob/master/tutorials/tut.context.bus.publisher/src/main/java/org/universAAL/tutorials/context/bus/publisher/Activator.java]]
 
 === Receiving context events ===
@@ -110,8 +108,6 @@ This way, we can construct the ContextEventPattern:
     ContextEvent.PROP_RDF_PREDICATE, LightActuator.PROP_HAS_VALUE));
 </pre>
 
-[[More info..|https://github.com/universAAL/platform/wiki/RD-Managing-Context-Information]]
-
-[[Source code|https://github.com/universAAL/samples/tree/master/tutorials/tut.context.bus.subscriber/src/main/java/org/universAAL/tutorials/context/bus/subscriber]]
-
+[[More info..|https://github.com/universAAL/platform/wiki/RD-Managing-Context-Information]]<br>
+[[Source code|https://github.com/universAAL/samples/tree/master/tutorials/tut.context.bus.subscriber/src/main/java/org/universAAL/tutorials/context/bus/subscriber]]<br>
 [[More info on restrictions..|https://github.com/universAAL/middleware/wiki/Data-Representation]]
