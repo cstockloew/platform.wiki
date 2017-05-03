@@ -26,7 +26,7 @@ For two independent components to communicate with each other, you would normall
 </pre>
 This interface (or the implementation of it) is then somehow "published", e.g. as OSGi service or as RESTful service.
 
-universAAL uses a different approach. There are many reasons for it, but this would go too far for now. universAAL makes the paradigm shift from ''behaviour'' to ''data''. Thus, instead of modelling the behaviour with some methods to call, we model the data that these methods manage or modify. In case of LightActuators we could have a class ''LightActuator'' with a variable (called ''property'') ''brightness'' that is type int.
+universAAL uses a different approach. There are many reasons for it, but this would go too far for now. universAAL makes the paradigm shift from ''behaviour'' to ''data''. Thus, instead of modelling the behaviour with some methods to call, we model the data that these methods manage or modify. In case of LightActuators we could have a class ''LightActuator'' with a variable (called ''property'') ''value'' that is type int.
 
 ''-image to be provided-''
 
@@ -35,7 +35,7 @@ This data model is called ''ontology'' and will basically be the only part that 
 
 Please use the ontology modelling tool (in Eclipse: ''AAL Studio -> Create a new Ontology Project'') to create your ontology because it needs to be in a specific format. [[More info..|https://github.com/universAAL/tools.eclipse-plugins/wiki/Ontology-modelling]]
 
-One thing you need to know (and that is taken care of by the ontology modelling tool) is, that every part of the ontology is identified by a [[URI|https://en.wikipedia.org/wiki/Uniform_Resource_Identifier]]. Every class has a URI, and every property has a URI. This is necessary to uniquely identify this element and is often used to reference this element. The URI of a class is defined by a field ''classname.MY_URI'', e.g. ''LightActuator.MY_URI''. The URI of a property is defined by a field ''PROP_propname'', e.g. ''PROP_BRIGHTNESS''.
+One thing you need to know (and that is taken care of by the ontology modelling tool) is, that every part of the ontology is identified by a [[URI|https://en.wikipedia.org/wiki/Uniform_Resource_Identifier]]. Every class has a URI, and every property has a URI. This is necessary to uniquely identify this element and is often used to reference this element. The URI of a class is defined by a field ''classname.MY_URI'', e.g. ''LightActuator.MY_URI''. The URI of a property is defined by a field ''PROP_propname'', e.g. ''PROP_VALUE''.
 
 Note: not every data model is an ontology, you should actually plan quite some time into it to make it a good ontology and ensure that it is used by others. Most importantly, your ontology should be usable by ''all'' components in a certain domain, not only by your components. If you write a calendar, try to model a calendar, and not the parts of a calendar that is covered by your app. [[More info..|https://github.com/universAAL/platform/wiki/RD-Understanding-Ontologies]]
 
@@ -47,24 +47,24 @@ There are two ways for two components to communicate with each other:
 * call-based via the universAAL service bus
 
 === Sending context events ===
-If something has changed in your data model and you want to inform other components about it, you need to send a context event. This event basically contains the part of your data model that has changed. For example, if a light actuator has changed its brightness to 100 (in percent, so the light was turned on), the relevant part of your data model is:
+If something has changed in your data model and you want to inform other components about it, you need to send a context event. This event basically contains the part of your data model that has changed. For example, if a light actuator has changed its value to 100 (in percent, so the light was turned on), the relevant part of your data model is:
 
- ''LightActuator'' - ''brightness'' - int
+ ''LightActuator'' - ''value'' - int
 
 and the concrete values are, e.g.:
 
- KitchenLight brightness 100
+ KitchenLight value 100
 
 By using URIs the concrete values are:
 
- urn:org.universAAL.aal_space:KitchenLight http://ontology.universAAL.org/Device.owl#brightness 100
+ urn:org.universAAL.aal_space:KitchenLight http://ontology.universAAL.org/Device.owl#value 100
 
-This triple is the information you want to send to other components. To do so, you have to create a ContextEvent:
+This triple (with the three values subject-predicate-object) is the information you want to send to other components. To do so, you have to create a ContextEvent:
 
 <pre>
 ContextEvent evt = new ContextEvent(
    new LightActuator("urn:org.universAAL.aal_space:KitchenLight"),
-   LightActuator.PROP_BRIGHTNESS,
+   LightActuator.PROP_VALUE,
    100);
 </pre>
 
@@ -80,4 +80,38 @@ cp.publish(evt);
 [[Source code|https://github.com/universAAL/samples/blob/master/tutorials/tut.context.bus.publisher/src/main/java/org/universAAL/tutorials/context/bus/publisher/Activator.java]]
 
 === Receiving context events ===
+To receive context event you have to
+* register a callback (ContextSubscriber)
+* provide information about which events you are interested in (using a ContextEventPattern)
 
+Create the callback by creating a subclass of ContextSubscriber:
+ public class MyContextSubscriber extends ContextSubscriber {
+
+The method ''handleContextEvent'' is called whenever an appropriate event was received.
+
+To register the callback, you also have to provide the ContextEventPattern that basically describes the structure of events. For each of the three values (subject-predicate-object) of the event you can provide ''restictions''. If you don't provide any restriction, you will get ''all'' events.
+
+The restrictions most often used are:
+* MergedRestriction.getAllValuesRestriction(..) to say that a property must have a certain type
+* MergedRestriction.getFixedValueRestriction(..) to say that a property must have a certain value
+
+If we are interested int all changes for the value of all LightActuators, we have:
+* the subject of the event must be of type LightActuator (= LightActuator.MY_URI)
+* the predicate of the event must be ''value'' (= LightActuator.PROP_VALUE)
+
+This way, we can construct the ContextEventPattern:
+<pre>
+ ContextEventPattern cep = new ContextEventPattern();
+ // The subject of the event must be of type LightActuator
+ cep.addRestriction(MergedRestriction.getAllValuesRestriction(
+    ContextEvent.PROP_RDF_SUBJECT, LightActuator.MY_URI));
+ // The predicate of the event must be the value LightActuator.PROP_HAS_VALUE
+ cep.addRestriction(MergedRestriction.getFixedValueRestriction(
+    ContextEvent.PROP_RDF_PREDICATE, LightActuator.PROP_HAS_VALUE));
+</pre>
+
+[[More info..|https://github.com/universAAL/platform/wiki/RD-Managing-Context-Information]]
+
+[[Source code|https://github.com/universAAL/samples/tree/master/tutorials/tut.context.bus.subscriber/src/main/java/org/universAAL/tutorials/context/bus/subscriber]]
+
+[[More info on restrictions..|https://github.com/universAAL/middleware/wiki/Data-Representation]]
