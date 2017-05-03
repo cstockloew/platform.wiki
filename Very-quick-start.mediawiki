@@ -89,7 +89,7 @@ Create the callback by creating a subclass of ContextSubscriber:
 
 The method ''handleContextEvent'' is called whenever an appropriate event was received.
 
-To register the callback, you also have to provide the ContextEventPattern that basically describes the structure of events. For each of the three values (subject-predicate-object) of the event you can provide ''restictions''. If you don't provide any restriction, you will get ''all'' events.
+To register the callback, you also have to provide the ContextEventPattern that basically describes the structure of events. For each of the three values (subject-predicate-object) of the event you can provide ''restrictions''. If you don't provide any restriction, you will get ''all'' events.
 
 The restrictions most often used are:
 * MergedRestriction.getAllValuesRestriction(..) to say that a property must have a certain type
