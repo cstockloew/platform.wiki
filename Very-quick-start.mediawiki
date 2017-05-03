@@ -18,7 +18,7 @@ This page is intended as a ''very'' quick start into the development with univer
 == Basic idea ==
 For two independent components to communicate with each other, you would normally write an interface with some methods, e.g.:
 <pre>
-    interface LightSource {
+    interface LightActuator {
 	public void turnOn(int lightID);
 	public void turnOff(int lightID);
 	public void dim(int lightID, int percent);
@@ -26,6 +26,54 @@ For two independent components to communicate with each other, you would normall
 </pre>
 This interface (or the implementation of it) is then somehow "published", e.g. as OSGi service or as RESTful service.
 
-universAAL uses a different approach. There are many reasons for it, but this would go too far for now. universAAL makes the paradigm shift from ''behaviour'' to ''data''. Thus, instead of modelling the behaviour with some methods to call, we model the data that these methods manage or modify. In case of LightSources we could have a class ''LightSource'' with a variable ''brightness'' that is type int.
+universAAL uses a different approach. There are many reasons for it, but this would go too far for now. universAAL makes the paradigm shift from ''behaviour'' to ''data''. Thus, instead of modelling the behaviour with some methods to call, we model the data that these methods manage or modify. In case of LightActuators we could have a class ''LightActuator'' with a variable (called ''property'') ''brightness'' that is type int.
+
+''-image to be provided-''
+
+== Ontology modelling ==
+This data model is called ''ontology'' and will basically be the only part that is shared between two components.
+
+Please use the ontology modelling tool (in Eclipse: ''AAL Studio -> Create a new Ontology Project'') to create your ontology because it needs to be in a specific format. [[More info..|https://github.com/universAAL/tools.eclipse-plugins/wiki/Ontology-modelling]]
+
+One thing you need to know (and that is taken care of by the ontology modelling tool) is, that every part of the ontology is identified by a [[URI|https://en.wikipedia.org/wiki/Uniform_Resource_Identifier]]. Every class has a URI, and every property has a URI. This is necessary to uniquely identify this element and is often used to reference this element. The URI of a class is defined by a field ''classname.MY_URI'', e.g. ''LightActuator.MY_URI''. The URI of a property is defined by a field ''PROP_propname'', e.g. ''PROP_BRIGHTNESS''.
+
+Note: not every data model is an ontology, you should actually plan quite some time into it to make it a good ontology and ensure that it is used by others. Most importantly, your ontology should be usable by ''all'' components in a certain domain, not only by your components. If you write a calendar, try to model a calendar, and not the parts of a calendar that is covered by your app. [[More info..|https://github.com/universAAL/platform/wiki/RD-Understanding-Ontologies]]
+
+[[Examples|https://github.com/universAAL/ontology/wiki]]
+
+== Communication between components ==
+There are two ways for two components to communicate with each other:
+* event-based via the universAAL context bus (asynchron using the publish-subscribe pattern)
+* call-based via the universAAL service bus
+
+== Context Bus ==
+If something has changed in your data model and you want to inform other components about it, you need to send a context event. This event basically contains the part of your data model that has changed. For example, if a light actuator has changed its brightness to 100 (in percent, so the light was turned on), the relevant part of your data model is:
+
+ ''LightActuator'' - ''brightness'' - int
+
+and the concrete values are, e.g.:
+
+ KitchenLight brightness 100
+
+By using URIs the concrete values are:
+
+ urn:org.universAAL.aal_space:KitchenLight http://ontology.universAAL.org/Device.owl#brightness 100
+
+This triple is the information you want to send to other components. To do so, you have to create a ContextEvent:
+
+<pre>
+ContextEvent evt = new ContextEvent(
+   new LightActuator("urn:org.universAAL.aal_space:KitchenLight"),
+   LightActuator.PROP_BRIGHTNESS,
+   100);
+</pre>
+
+.. and send this event via the context bus to other components:
+
+<pre>
+ContextPublisher cp = new DefaultContextPublisher(..);
+cp.publish(evt);
+</pre>
+
 
 
