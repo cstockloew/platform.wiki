@@ -1,5 +1,5 @@
 ![](http://depot.universaal.org/ci/ctxt.pom_coverage.png)
 ![](http://depot.universaal.org/ci/ctxt.pom_cpd.png)
 
-<img src="http://depot.universaal.org/ci/ctxt.pom_coverage.png" width="350"/>
-<img src="http://depot.universaal.org/ci/ctxt.pom_coverage.png" width="350"/>
+<img src="http://depot.universaal.org/ci/ctxt.pom_coverage.png" width="340"/>
+<img src="http://depot.universaal.org/ci/ctxt.pom_coverage.png" width="340"/>
