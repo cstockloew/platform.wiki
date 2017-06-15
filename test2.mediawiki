@@ -1,2 +1,0 @@
-[[http://depot.universaal.org/ci/itests.pom_checkstyle.png]]
-[[http://depot.universaal.org/ci/itests.pom_checkstyle.png]]
