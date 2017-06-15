@@ -1,0 +1,531 @@
+==Introduction==
+This tutorial provides a more detailed description on some features that were not (fully) described in the official Service Bus chapter. It is highly recommended to read that chapter first; and, of course, some knowledge about ontology modelling in universAAL is needed.
+Basically, the Service Bus is a call-based bus and realizes the functionality of calling services. It is similar to calling a method from a certain API or library, but it does this in a semantic and distributed way.
+To keep this tutorial simple, we use the client-server terminology and treat the following terms as equal:
+* Server = Callee = Provider
+* Client = Caller = Consumer
+There is actually a small difference between them and we will go into this in the advanced section. Additionally, for all URIs we assume a default namespace, e.g. 'Lamp' is short for something like <nowiki>'http://ontology.universAAL.org/myont.owl#Lamp'</nowiki>.
+
+==Shared model==
+Client and server in universAAL are completely decoupled, i.e. they will never communicate directly with each other. In fact, the client does not even know if there is a server available, or if there is more than one server to handle the request of the client. The only thing they know of each other is a ''shared model'' – the ontology.
+
+===Ontological model===
+For the purpose of this tutorial, we use the ontologies shown in the following figure with the root concept PhTing (physical thing) and its sub classes Device and Lamp. Each PhThing has a location and each lamp has a brightness which is an integer between 0 and 100 (the brightness as a value in percent). These ontology classes are partly taken from the actual ontologies ont.phWorld and ont.device.
+
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/ServiceBusDetails_Ontology.png]]
+
+A special class for making use of the service bus is the class ''Service'' that is defined by the service bus itself. Sub classes of Service are used to provide some categorization of all existing services (inspired by the ''service category'' of [http://www.w3.org/Submission/OWL-S/ OWL-S]). They denote a certain ''view'' on the set of existing ontologies. In our example, the DeviceService controls devices and its attached concepts like concrete devices or their location. However, there is no connection to other kinds of services like a calendar service or a medication service (not shown in the picture), unless someone creates a connection by extending the existing ontologies. The LampService inherits the property 'controls' but it only controls Lamps, no other kind of device.
+
+Please note, that for our example in this tutorial the DeviceService is defined in the device ontology and is only aware of devices, but not lamps and its property 'hasBrightness'. The LampService and lamps are defined in the Lamp ontology.
+
+===Instances of the model===
+As usual in universAAL there is exactly one Java class for each ontology class. Therefore, both client and server know the ''concept'' of a Lamp and can use this for communication and to understand each other. However, the following question remains: where are the instances?
+
+If the class Lamp is known, then we also need to have some concrete instances according to the concrete environment in which universAAL is running, e.g. lamp1, lamp2 or kitchenLamp, livingRoomLamp, etc.
+
+The answer is: ''instances are maintained by the server'' and it is up to the server to decide in which way those instances are maintained. The server could store this data in a database or in memory in form of Java objects. It is also possible that the instances are not directly available. For example, for lamps the server may decide to directly control the physical lamp and retrieve its status over some sort of Home Automation protocol.
+
+In the end, the client does not know how instances are maintained. However, it helps to imagine that this data is available and we will have a look at two ways how a client can assume the availability of data by introducing the two viewpoints of either Java objects or a distributed database. These views can help to formulate the profile with which the server registers at the service bus and to formulate the request for the client to communicate with a server.
+
+===Viewpoint RDF/OWL/OOP===
+If the structural part of the ontology is modeled in form of classes in an object-oriented programming (OOP) language like Java, we can use the well-known UML graphical notation to visualize the instances in form of an object diagram as shown in the following picture.
+
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/ServiceBusDetails_LampService.png]]
+
+In this example, the lamp service controls two concrete lamps:
+* lamp1 with brightness 100 (= turned on) in the kitchen, and
+* lamp2 with brightness 0 (= turned off) in the living room
+If there is more than one server that controls lamps, then there is more than one lamp service, each with its own set of lamps it controls. One server could provide lamps in the kitchen via the home automation protocol KNX and the other server in the living room via ZigBee.
+
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/ServiceBusDetails_VirtualService.png]]
+
+However, for the client this is transparent. The client does not know how many server are available. If there are more than one, it will still “see” only one lamp server which controls all the lamps (in the picture denoted as “VirtualService”). This way, the distribution between different servers is hidden from the client.
+
+===Viewpoint distributed database===
+Another way to assume the availability of instances is the viewpoint of a distributed database. In this case, the service can be seen as a table in a database and all of its properties and property paths are the columns of this table. Each concrete instance is then one entry – one row – in the table.
+
+{|
+! colspan="3" | Table LampService
+|-
+! controls
+! controls &rarr; hasBrightness
+! controls &rarr; hasLocation
+|-
+| lamp1
+| 100
+| kitchen
+|-
+| lamp2
+| 0
+| livingRoom
+|-
+| colspan="3" | ...
+|}
+
+Equivalently to the viewpoint of OOP, the client perceives only one combined table even if the content of this table is maintained by different servers. Hence, it can be seen as a ''distributed database''.
+
+The service request then becomes an SQL-like query. There is actually an SQL-like language for RDF stores called SPARQL (SPARQL Protocol And RDF Query Language) and there is a strong relationship between a service request and a SPARQL query. A query to retrieve all lamps that are turned on (= brightness is 100) could look like this:
+  SELECT ?lamp
+  FROM LampService
+  WHERE {
+    ?x controls ?lamp .
+    ?lamp hasBrightness 100 .
+  }
+
+==Workflow==
+===Bus, Client, Server===
+All communication regarding services are done through the service bus. That way, the distribution is hidden to the application; if it is needed to transfer a message to another node, then the transmission is performed by the bus.
+
+First, the server registers itself with one or more service profiles (1). This step needs to be done only once and is typically done when the server starts. Afterwards, calling a service works as follows:
+
+The client sends a service request to the bus (2) which performs a matchmaking to find all server that have a profile that match the request. The bus sends a service call to all those servers (3). The server processes the call and sends a service response back to the bus (4). The bus aggregates all responses from the different matching servers that have been called and sends a single, aggregated response back to the client (5).
+
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/ServiceBusDetails_Workflow.png]]
+
+The main difference between ''request'' and ''call'' is that for the request it is not known how many servers are available. There may not be any server at all. The service call, on the other hand, is sent by the bus to a concrete server that has registered its profile before.
+
+===Multiple profiles per Callee===
+To be able to receive service calls from the service bus, the server needs to register a sub class of ServiceCallee with a set of profiles at the service bus. It is also possible to register more than one ServiceCallee and distribute the set of profiles between those callees. As an extreme case, the server could register a set of callees and each callee has only one profile.
+
+There is a difference between these possibilities: ''if there are more than one matching profiles then only one service is called per callee''.
+
+This is shown in the following figure: there are matching profiles for server 1 and server 2. Thus, both server are called. Server 1 even has two profiles that match the request. However, only one of those profiles is considered in the call.
+
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/ServiceBusDetails_MultipleProfiles.png]]
+
+Let's have a look at an example: suppose we have two profiles, one that turns on a lamp (set brightness to 100) and another one that can dim a lamp (it gets the brightness value as input). Thus, the first profile can be seen as a special case of the second profile. When we create a service request to turn on the lamp, then both profiles would match the request and the call would be as follows:
+* If the server has registered two callees, each with only one profile, then both callees would be called (equivalently, if there would be multiple independent server, then all servers would be called; the service bus does not distinguish between different servers, only between different callees).
+* If the server has registered only one callee with both profiles, then only one profile would be called.
+If more than one profile match for a callee, it does not matter which one is called as both provide the requested functionality. It is actually an internal decision of the service bus to make. Currently, the strategy of the service bus selects the callee that has the least parameters. In our example, the turnOn service would be favoured over the dimming service. This has mainly two reasons:
+# the messages are shorter and produce less network traffic and processing power
+# the server does not need to evaluate the parameter if the parameter is already given and known.
+
+==API==
+===ServiceProfile and ServiceRequest===
+Both, profile and request, specify the same kind of information: service, filter, effects and output. The representation is inspired by OWL-S.
+
+The '''service''' basically denotes the service category, i.e. a sub class of the class ''Service''. For the database viewpoint, the service denotes the table; it corresponds to the FROM-clause in SQL.
+
+The '''filter''' is best described by considering the database viewpoint: the filter basically corresponds to the WHERE-clause of an SQL-like query. It is meant to restrict the set of instances to only those that fulfil a certain criterion. ''The remaining operations – effects and outputs – are only applied on this filtered set of instances''.
+
+There are three types of '''effects''': add, remove and change. Basically, those three effects work on the level of RDF to add to/remove from sets of values, or change the value of a property; for the database view the effects can add, remove or change a certain row in a table. Let's consider our lamp service that controls a set of lamps. The cardinality of the property ''controls'' is 0..n, which means that we can have an arbitrary number of lamps. In Java, this could be realized as a List object, e.g. a LinkedList&lt;Lamp&gt; or an ArrayList&lt;Lamp&gt;. If we want to add or remove an object from this list, we have to specify an add-effect or a remove-effect, respectively. Accordingly, if we want to ''change'' a specific lamp we would have to specify a change effect. Each effect requires a property path to determine at which point in the RDF graph something needs to be added, changed, or removed. This specification needs to be done in both, profile and request.
+
+From the viewpoint of a database, there are the following correspondences:
+* add-effect corresponds to SQL INSERT INTO, 
+* remove-effect corresponds to SQL DELETE FROM, and
+* change-effect corresponds to SQL UPDATE.
+Please note, that add-effect and change-effect require an additional parameter: the value that is to be added and the new value to which to change, respectively. The remove-effect, on the other hand, does ''not'' take an additional parameter: ''all'' elements of the filtered set are removed (at the specified property path).
+
+The '''output''' defines the return value of the service: ''all'' elements of the filtered set are returned (at the specified property path). It corresponds to SQL SELECT.
+
+You can specify only one service but an arbitrary number of filters, effects and outputs.
+
+Please note, that profile and request are based on the ontology and use all the definitions of the ontology. That means that the LampService only controls Lamps whereas the DeviceService controls Lamps as well as all other kinds of devices. As this knowledge is already provided by our shared model, we do not need to repeat it in profile or request.
+
+===Ordering of operations===
+The ordering of operations is important because different orderings can have a different meaning. For example, if we have some filters and a remove effect, then it is important to know whether the removing will work on the complete set of instances or only on the filtered set of instances, i.e. we need to know whether the filter is processed first and then the remove-effect, or the other way around.
+
+Therefore, the following order has been defined:
+# service
+# filter
+# remove-effect
+# change-effect
+# add-effect
+# output
+Please note, that this ordering is ''not'' considered during matchmaking. However, you should keep it in mind when creating your profile or request so that both have the same meaning: it is important that only the structure of profile/request and the ontology itself is needed to have a common understanding of the communicated messages in contrast to conventional methods where the semantics lies in the method name and the documentation – both parts can not be easily understood by a computer.
+
+===Need of property paths===
+For the interface of the service bus, most elements of profile and request need as information a ''property path'' (in OWL-2 called ''property chain'') This path denotes the element in the RDF graph, beginning with the sub class of Service. For example, if we want to change the brightness for a specific lamp we need to specify the lamp (let's call it “lamp1”) as filter and the new value for brightness (let's set it to 100), i.e. we have to specify:
+* filter: at property path 'controls', there must be the object 'lamp1' 
+* effect: at property path 'controls - hasBrightness' the value should be changed to 100.
+The property path is needed because different paths can have different meanings. This does not happen in our simple model in this tutorial, so let's have a look at some other models.
+
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/ServiceBusDetails_PropertyPath.png]]
+
+Example (a) extends the existing Location concept by another property called 'adjacentTo'. This can be used to turn off the lamps in all adjacent locations, e.g. the user wants the lamp to be turned on only in the room where he resides. Thus, there is a difference between the property path 'controls - hasLocation' and the path 'controls - hasLocation – adjacentTo', although both describe a Location.
+
+In example (b) the Location is reachable by the two paths 'managedObjects - hasLocation' and the path 'managedLocations'. The first path denotes the Location of a specific physical thing (e.g. a lamp, a table, a chair..) and the second path denotes the set of locations that are known to the system. Clearly, there is a difference between the two.
+
+Example (c) shows a simple calendar service with some active and some archived (old) events. If you want to remove all old events you can specify a remove effect on the archived events. But if the path would not be specified, it is unclear which events should be removed.
+
+By looking at these simple examples it should be clear that it is needed to specify the property path to get the correct understanding of what the server actually does and what a client actually requests. However, it makes the API a bit more complicated as the developer needs to provide this path.
+
+Please note, that it is not possible to work around this problem by defining ontologies where this ambiguity does not exist. Keep in mind that all ontologies can be extended (even at runtime) by defining new ones, and those new ontologies may create new property paths.
+
+===Set-based description===
+To understand the structure of profile and request better, we should take a step back and look at what we can actually express with OWL(-S) and what classes and properties stand for. This is something that most developers typically use without really thinking about it: ''a class represents a set of objects (and a datatype represents a set of values)''. For example, the class Lamp represents the set of all concrete lamps: {lamp1, lamp2, …} and the datatype Integer represents the set of all integer values: {0, 1, -1, 2, -2..}. This is the same for OOP as well for OWL. For this reason, OWL can use set-theoretic operations like union, intersection, and complement.
+
+Profile and request are not different. The profile describes a set of objects and the request describes a set of objects (sometimes, the set described by the request is a set with only one element). Having this in mind, a specific profile and request match if the profile is a ''subset'' of the request: '''profile &sube; request'''.
+
+This sounds contradictory to the typical usage of methods in OOP. If we would consider the profile as similar to a method definition and the request as similar to a method call, then the subset relationship is normally the other way around. For example, if we have the method
+ Location getLocation(Device d);
+then we can call this method with instances of Device (as well as instances of sub classes of Device, i.e. Lamps):
+ getLocation(myDevice);
+ getLocation(myLamp);
+Thus, the method definition (&tilde;profile) can be seen as a ''superset'' of the call (&tilde;request), not a ''subset'' as it is in universAAL. However, we will see in the next sections, that this is not really a contradiction and that it still works out.
+
+===API===
+Profile and request are both formulated semantically, that means that the profile describes in detail what it does and the request describes in detail what it wants, the actual ''goal'' of the request. Both can be best understood when having the two viewpoints in mind that were introduced above: the viewpoint of a set of instances and the viewpoint of a distributed database.
+
+There are many helper methods available to create a profile or a request, and those are shown in the following table (there are more methods available, some are described in the advanced section, some only in javadoc, but the methods described here should be sufficient for most use cases). For the profile, a sub class of Service is used and each instance of the class Service has a related ServiceProfile. To be formally correct, some of those helper methods are provided by the class Service and some by the class ServiceProfile. The 'type' in the following table refers to the structural parts of profile or request.
+
+{|
+! Type
+! Profile
+! Request
+|-
+| service
+| Create an instance of Service with attached ServiceProfile
+| Create an instance of Service and provide it to constructor of ServiceRequest
+|-
+| filter
+| Service.addInstanceLevelRestriction<br>
+Service.addFilteringInput<br>
+Service.addFilteringType
+| Service.addInstanceLevelRestriction<br>
+addValueFilter<br>
+addTypeFilter
+|-
+| remove-effect
+| Service.addInputWithRemoveEffect<br>
+ServiceProfile.addRemoveEffect
+| addRemoveEffect
+|-
+| change-effect
+| Service.addInputWithChangeEffect<br>
+ServiceProfile.addChangeEffect
+| addChangeEffect
+|-
+| add-effect
+| Service.addInputWithAddEffect<br>
+ServiceProfile.addAddEffect
+| addAddEffect
+|-
+| output
+| Service.addOutput
+| addRequiredOutput
+|}
+
+Most of these methods take a ''property path'' in form of an array of Strings (each string being the URI of a property in an ontology definition) and some methods – especially for the profile – need a specification of the ''cardinality'', i.e. you have to define how many elements can be changed or are expected as input/output.
+
+Some methods automatically add a filter, e.g. the method addOutput for the profile adds a filter for a certain type (in addition to defining the output). Therefore, you don't have to specify the filter separately (see javadoc for details).
+
+The method addInstanceLevelRestriction can be used to provide an arbitrary filter as an OWL expression defining a restriction on a property path. It is rarely used as there are the two other helper methods: the value filter specifies a specific value and the type filter specifies a type at a certain property path. From the viewpoint of the distributed database, the value filter denotes a specific value at a column and the type filter denotes that the value at a column must be of a specific type (i.e. an instance of a specific class). For example, we can create a filter to select only the Lamp 'lamp1' or we can create a filter to select only objects that are located outdoors, i.e. at property path 'controls – hasLocation' must be only instances of the class Outdoor.
+
+With these helper methods we can create profiles and requests and interact with the service bus as described in the following.
+
+Creating the '''client side''' is quite simple: we create the request and call a DefaultServiceCaller with it (the DefaultServiceCaller needs to be created only once and can be used for multiple calls):
+ ServiceCaller caller = new DefaultServiceCaller(myModuleContext);
+ ServiceRequest myRequest = new ServiceRequest(new SomeService(), null);
+ myRequest...   // setup the request: add filter, effects, and output
+ ServiceResponse sr = caller.call(myRequest);
+Creating the '''server side''' is a bit more complicated because we need to create the profile(s) and register a callback so that we can get notified as soon as a service call arrives. Therefore, we need to create a sub class of ServiceCallee which takes an array of ServiceProfiles in its constructor and implement the method handleCall(..) as callback:
+ class SCallee extends ServiceCallee {
+    private static ServiceProfile[] profiles = new ServiceProfile[1];
+    static {
+        Service myService = new SomeService(SERVICE_URI);
+        myService...  // setup the profile: add filter, effects, and output
+        profiles[0] = myService.getProfile();
+    }
+    public SCallee(ModuleContext context) {
+        super(context, profiles);
+    }
+    public ServiceResponse handleCall(ServiceCall call) {
+        ..  // handle the call here
+    }
+ }
+Please note, that this is only possible from version 3.1.0 onwards. In the older versions, some methods of Service were protected and, therefore, a sub class needed to be created to create the profile, e.g.:
+ new SomeService(SERVICE_URI) {
+    void init() {
+        ..  // setup the profile: add filter, effects, and output
+        profiles[0] = myProfile;
+    }
+ }.init();
+If several profiles need to be created, then it is easier to create a sub class of the desired Service (e.g. LampService) and create all the profiles in a static block. This approach was also taken in the lighting sample.
+
+As a sidenote, it should be mentioned that the class ServiceCallee also needs to override the method communicationChannelBroken(); it was omitted from this description as its functionality is not used in this tutorial (the method is called when the bus is stopped as a notification for all bus members).
+
+===Matchmaking===
+We mentioned before that there is a contradiction between the typical usage of methods in OOP and the subset relationship in OWL. We will see in this section how the matchmaking between a profile and a request is done and that there is a good reason for doing it that way; check for yourself if it makes sense. This section should also help you to create correct profiles and requests. Recall the structural elements: service, filter, effects, and output; and recall the mentioned subset relationship: the profile is a subset of the request.
+
+The first thing that is checked is the '''Service'''. If you register a profile for a DeviceService then a request matches only if it specifies a super class (or the same class). If the request is for a LampService, it would not match. Thus, ''you need to make sure to request a Service with the most general super class''. The profile, on the other hand, should be ''as specific as possible''. For example, if you want to add or remove a lamp (which means that you modify the property 'controls') you should write a request for a DeviceService as the property 'controls' is defined for the DeviceService. If you write a request to change the brightness of a lamp (which means that you modify the property at the path 'controls – hasBrightness')  you should write a request for the LampService because only the LampService 'knows' about lamps and their brightness. A profile with DeviceService does not know anything about lamps, it only knows about devices. A request for LampService would not match the DeviceService because the DeviceService is not aware of the concept of Lamps. It only 'knows' about devices in general. Thus, if a profile is registered for the DeviceService, how should it handle Lamps if it does not know about it? Therefore, the subset relationship is fulfilled: profile is a subset of request.
+
+Next criteria is the '''filter'''. Again, it is checked whether the profile is a subset of the request. It makes sense as the request is the actual ''goal'' that we have. If we request something and filter all instances, then the request (its effects and outputs) should be applied only to those instances that are defined in the request. Maybe a profile can do less than requested, but it should not do more; a service should not do anything that was not requested. Therefore, the filter in the profile must be more restrictive than the filter in the request and the subset relationship holds again. For example, if we would request that all indoor lamps are turned off, then only those profiles should match that control lamps that are somewhere inside a building (the location is, e.g. a certain Room, HallWay etc).
+
+The filtering input allows to pass a specific value from client to server and is meant to filter only those rows in the database that have the passed value. The type filter is equivalently meant for types. You can specify a type and then the profile should work only on those rows that have values of this specific type (or sub classes of it).
+
+Please note, that the type filter is not yet fully implemented (status for version 3.4.0). Also, there is a small catch: in the profile you can either specify this type just as a filter or you can specify this type as an input and there is a difference. Let's assume that we have a profile with a filtering type at property path 'controls – hasLocation' and the filter is defined for the type Indoor. If the type is specified only as a filter, then the subset relationship holds, i.e. a request would match if it specifies either a Location or an Indoor type. If the profile specifies the type as an ''input'', then the inheritance relationship is reversed: a request would match if it specifies either an Indoor or a Room type. Formally, this is still correct (the subset relationship still holds) as an input is stored in a different way. Additionally, the server should evaluate this type information and react accordingly. That means that if the profile defines an input type for Indoor, and the request specifies a Room type, then the server should still apply the operations of the request to only Room elements; therefore, this is no contradiction.
+
+After the filter, the '''effects''' are considered in the matchmaking. Basically, all effects specify a property path; all other information is already checked by the filter. For all requested effects there must be a matching effect in the profile and vice versa, i.e. for each add/remove/change-effect in the profile there must be an appropriate add/remove/change-effect in the request (the property paths of these effects must match).
+
+The '''output''' specifies the return value. All outputs that are requested must be returned by the server. The server can provide more outputs (on different property paths), but then these additional outputs are ignored.
+
+==Examples==
+In this section we will put our knowledge of the previous sections into praxis and see how to create profiles and requests according to some real examples. As you will see, all profiles/requests are formulated according to our shared model, the ontology, and with the two viewpoints of sets of instances and the distributed database in mind.
+
+The examples define some shortcut variables for property paths:
+ // property path 'controls'
+ String[] ppControls = new String[] { DeviceService.PROP_CONTROLS };
+ // property path 'controls – hasBrightness'
+ String[] ppBrightness = new String[] { DeviceService.PROP_CONTROLS,
+        Lamp.PROP_SOURCE_BRIGHTNESS };
+ // property path 'controls – hasLocation'
+ String[] ppLocation = new String[] { DeviceService.PROP_CONTROLS,
+        PhysicalThing.PROP_PHYSICAL_LOCATION };
+and a bunch of URIs to be used for variables and services. You can find the code in
+GIT\samples\tutorials\support.tutorial.servicebusdetails
+to be executed as unit test (go to file 'src/test/java/MyTest' and select 'Run As' – 'Junit Test').
+
+===Get lamps===
+'''Goal''': we want to get all lamps
+
+'''Model''': from LampService (or DeviceService) get all elements at ppControls that are lamps
+* add a filter for ppControls to be instances of Lamp
+* add an output to get all elements at ppControls
+'''Profile''':
+ Service getControlledLamps = new LampService(SERVICE_GET_LAMPS);
+ getControlledLamps.addOutput(OUTPUT_CONTROLLED_LAMPS, Lamp.MY_URI, 0, 0, ppControls);
+'''Request''':
+ ServiceRequest getAllLamps = new ServiceRequest(new LampService(), null);
+ getAllLamps.addRequiredOutput(OUTPUT_LIST_OF_LAMPS, ppControls);
+'''Remarks''':
+* We could create the request also for the DeviceService, but then we would get all devices. If we only want to get lamps, we have to use either LampService or add a filter:<br>addTypeFilter(ppControls, Lamp.MY_URI);<br>For LampService, this filter is already set by the ontology.
+* For the profile, a filter is added by the method addOutput so that there are only Lamps at ppControls (see the second parameter of addOutput). This is actually not needed as this information is already contained in the ontology, but if the LampService would control more than just Lamps (maybe a hierarchy of objects), then this additional filter could be set to differentiate.
+* If the profile would be for DeviceService and the request for LampService, there would be no match. Remember to make the Service in the profile as specific as possible.
+* The cardinality of the output is set to (0..0) which means that the service provides a minimum of 0 and a maximum of 0 elements. However, as it does not make sense to define an output with a maximum of 0 elements, this value is a placeholder for ''infinite''. Therefore, the actual output has a cardinality of (0..n). Instead of using 0 for an infinite maximum cardinality, you can also use a negative value.
+
+===Turn on===
+'''Goal''': we want to turn on a lamp
+
+'''Model''': from LampService at ppBrightness set the value to 100 for a specific value at ppControls (the lamp ID)
+* select the lamp with the given ID:<br>add a filter for ppControls to be a specific lamp<br>for the profile, get the ID of that lamp as input
+* and set its brightness to 100:<br>at ppBrightness add a change-effect to 100
+'''Profile''':
+ Service turnOn = new LampService(SERVICE_TURN_ON);
+ turnOn.addFilteringInput(INPUT_LAMP_URI, Lamp.MY_URI, 1, 1, ppControls);
+ turnOn.getProfile().addChangeEffect(ppBrightness, new Integer(100));
+'''Request''':
+ ServiceRequest turnOn = new ServiceRequest(new LampService(), null);
+ turnOn.addValueFilter(ppControls, new Lamp(lampURI));
+ turnOn.addChangeEffect(ppBrightness, new Integer(100));
+'''Remarks''':
+* The profile defines an input parameter by specifying turnOn.addFilteringInput: this input
+** is of type Lamp
+** is expected to be exactly one value (cardinality = 1..1)
+** can be extracted from the call by retrieving the value of INPUT_LAMP_URI.
+* The change effect for ppBrightness is defined to a fix value of 100 in both profile and request.
+
+===Dimming===
+'''Goal''': we want to dim a lamp to a specific value
+
+'''Model''': from LampService at ppBrightness set a specific brightness value for a specific lamp value at ppControls (the lamp ID)
+* add a filter for ppControls to be a specific lamp<br>for the profile, get the ID of that lamp as input
+* at property path ppBrightness add a change-effect<br>for the request, provide the value to which to change (here: 50)<br>for the profile, get the new value as input
+'''Profile''':
+ Service dim = new LampService(SERVICE_DIM);
+ dim.addFilteringInput(INPUT_LAMP_URI, Lamp.MY_URI, 1, 1, ppControls);
+ dim.addInputWithChangeEffect(INPUT_LAMP_BRIGHTNESS,
+        TypeMapper.getDatatypeURI(Integer.class), 1, 1, ppBrightness);
+'''Request''':
+ ServiceRequest dim = new ServiceRequest(new LampService(), null);
+ dim.addValueFilter(ppControls, new Lamp(lampURI));
+ dim.addChangeEffect(ppBrightness, 50);
+'''Remarks''':
+* The profile defines an input parameter for the lamp as described in the turnOn function.
+* Another input for the profile is defined by addInputWithChangeEffect to be an integer value.
+* The change-effect in the request defines a fixed value of 50. If the request would specify a value of 100, the TurnOn profile would also match. If both profiles are registered by the same ServiceCallee, then the TurnOn profile would be favoured over the dimming profile because it has less parameters.
+* The TypeMapper can be used to retrieve the URI of a primitive datatype. For ontology classes (sub classes of ManagedIndividual), this URI is typically defined in the class itself as field MY_URI (as can be seen by Lamp.MY_URI). The TypeMapper can be used for classes like Integer, String, Float, Long, Base64Binary.
+
+==Advanced topics==
+This section will cover some advanced topics like additional functionalities of the service bus that are not needed for the basic operation. However, even if you don't use it regularly it may help in understanding the details of the service bus and on future plans.
+
+===Terminology===
+At the beginning of this tutorial we made some simplification regarding the terminology and used mostly the client-server terminology. Now, it's time to have a detailed look at this topic (some parts have been introduced already). To help in understanding this level of detail we will not restrict this section to the service bus alone. Instead we will mention partially other buses as well to see how these concepts relate to each other.
+
+At the lowest level, all components communicate with each other through the buses. Hence, each component must have some connection to the bus and participate in the message exchange. This is done by attaching a '''bus member''' to the bus. There are different kinds of bus members, each realizing a certain communication pattern, i.e. '''caller''' and '''callee''' as well as '''publisher''' and '''subscriber'''. The bus model  (one of the artifacts of the middleware) defines those basic patterns. Caller/Callee is used by the service bus and the UI bus, hence the concrete sub classes '''ServiceCaller/ServiceCallee''' (for UI bus: UIHandler/UICaller).
+
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/ServiceBusDetails_BusMember.png]]
+
+Each application can register an arbitrary number of these bus members in parallel. An application can register, for example, multiple service callers, service callees and context publishers at the same time.
+
+An application is called a '''Provider''' if it provides some information/functionality on the bus, meaning that is provides some functionality in the space. Therefore, a provider can register a ServiceCallee (or a ContextPublisher). On the other hand, an application is called a '''Consumer''' if it consumes some information/functionality from the space. A consumer can register a ServiceCaller (or a ContextSubscriber). Thus, the client would be the consumer with a service caller; the server would be the provider with a service callee. An application can act as both, provider and consumer, just as it can act as both, client and server.
+
+There is also a hierarchy of interfaces for profile and request. However, it is rarely used outside of the middleware, so you might wanna skip this paragraph. However, as all of these classes implement the interface Matchable, all of them implement the method matches(subset other) which returns ''true'' if the given object is a subset of this object. The service bus actually uses this during matchmaking by calling myRequest.matches(myProfile) and this may be used by applications during testing phase.
+
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/ServiceBusDetails_Matchable.png]]
+
+===Automatic service decomposition===
+Status: not implemented
+
+If services are described semantically, i.e. if their profile and request describe exactly what is done or requested, it is possible to make an automatic service decomposition in the bus transparently to the bus members. Decomposition, in this case, means that a service request is handled by more than one service and each service does only a part of what was requested. Only if multiple services are called sequentially (or in parallel or in some sort of workflow), the goal of the request is fulfilled.
+
+For example, if you have the service “TurnOff” which requires the ID of a lamp, and the service “GetLamps” which provides the IDs of all lamps in the system, then you can fulfill a request to turn off all lamps. This request would not specify a specific lamp ID, only a new value for brightness (=0); thus, it would not match the TurnOff service. The service bus could then determine that the request could be fulfilled if we first call the service GetLamps to get all lamp ID and then for each lamp ID we call the service TurnOff. This can be done in the bus without the need for the applications to change their behavior in any way.
+
+===SPARQL-like queries===
+Status: not implemented
+
+The viewpoint of a distributed database is a very powerful view and the matchmaking basically works similar to this pattern. The similarities and correspondences have already been discussed a few times throughout this tutorial. Thus, it is possible (at least to a certain degree, that needs to be determined) to use a SPARQL-like dialect for profile and request. As many people are familiar with SQL, it may be possible to offer this representation as an alternative to the existing OWL-S-like representation.
+
+===Aggregating filters and Non-functional parameters===
+Status: partially implemented and rarely used
+
+Aggregation filter can only be used in the request and determine how to handle multiple callees with matching profiles. There are two types of aggregation filters: (1) service selection and (2) output aggregation. Both can be created with the AggregatingFilterFactory.
+
+The '''service selection''' filter comes into play after the matchmaking between profile and request and before the services are actually called. If we have multiple matching profiles, then the filter reduces this set of profiles to only one profile. That means, that only one service is called. The simplest one is the random filter, it just randomly selects one profile to call and abandons the other matching ones (it could be an internal strategy of the bus to make some kind of load-balancing when selecting a profile). The other service selection filters consider some non-functional parameters that are defined by the bus (they cannot be extended by applications), e.g. to select the service with the maximum Quality of Service (QoS) rating or the minimum response time. Another set of non-functional parameters include the location of the node on which the service provider resides, e.g. the parameter ServiceProfile#PROP_uAAL_HOST_LOCATION can be used to call a service that runs on the node that has the smallest distance to a given Location.
+
+In development environments, there is normally a small setup with only one server and one client. ''However, when writing your profile and request you should always have in mind: there may be other apps in a production environment that match your profile/request.'' For example, you create an app that requests some flowers to be sent via snail mail to the user. If you send this request in your testing environment, only your own app would match and it works. However, when deploying it in a target environment at an end user, there may be more than one provider for this functionality! If you send a request and multiple profiles match, then ''all'' of them are called; in our example, every flower-delivery service would be called and for each one, the user will get the flowers. Apart from being expensive, you probably can also think of services where it may lead to problems.
+
+You can add the random selection filter to your request with the following command:
+ myRequest.addAggregatingFilter(AggregatingFilterFactory
+         .createServiceSelectionFilter());
+The '''output aggregation''' filter is used to filter the return values to only one value (no matter if the return values come from one callee or more than one callee). There are, for example, the parameters 'min' and 'max' that basically correspond to the appropriate SQL statements, e.g. you can have as output all brightness values and then you filter those values to retrieve the highest value (to get highest brightness value from the set of all lamps) – the SQL equivalent could like like this:
+ SELECT MAX(?brightness)
+ FROM LampService;
+ WHERE {
+    ?x controls ?lamp .
+    ?lamp hasBrightness ?brightness .
+ }
+
+===Conversions===
+Status: partially implemented and rarely used
+
+The ontology defines (more or less) exactly the type of all individuals and literals. However, sometimes it is necessary to get a different type when requesting this value as output from a service. This can be achieved with so-called “conversions” There are three types of conversions: (1) UnitConversion, e.g. when the value of a reachable property that is originally represented in, say, meters is put out in, say, feet; (2) LanguageConversion, e.g. when the value of a reachable property that is originally represented in, say, English is put out in, say, German; and (3) ClassConversion, e.g. when the value of a reachable property that is originally represented as an instance of, say, myOnt:Person is put out in, say, youOnt:Human.
+
+===Complex output bindings===
+Status: not implemented
+
+When defining an output in the profile it means that, in SQL-like terms, all values of a certain column of a table are provided by the server to the client. If we want to have more than one output, then we will get the values of more than one column, but this second output has no relation to the first output. This is called a ''simple output binding''.
+
+For example, if we request all lamps and the brightness of all lamps (so, we define two outputs) we would get two lists that are identified by some URI defined in the request, e.g.:
+ out_controlled_lamps = (lamp1, lamp2, lamp3)
+ out_brightness = (100, 0, 80)
+However, as these resource and values relate to each other through the property 'hasBrightness' it would be good to get only one list as a set of RDF graphs, e.g. having the individual lamp1 with the property value 100 and lamp2 with the property value 0 for the property 'hasBrightness' etc:
+ out_controlled_lamps_with_brightness =
+        (lamp1 hasBrightness 100,
+         lamp2 hasBrightness 0,
+         lamp3 hasBrightness 80)
+This is an example for a ''complex output binding''.
+
+===Running in distributed environments===
+The service bus in its current implementation (status: version 3.4.0) needs a coordinator, i.e. exactly one node in the uSpace must be configured as coordinator and all other nodes are non-coordinators. The coordinator takes over the role of a service registry. All registered profiles are managed at the coordinator and the matchmaking is done there.
+
+By default, a node is a coordinator to simplify the setup for a development environment with only one node. All other nodes need to specify an environment variable (“org.universAAL.middleware.peer.is_coordinator”) that is set to false. You can specify this setting on command line via
+ -Dorg.universAAL.middleware.peer.is_coordinator=false
+or you can use the configuration file at
+ rundir\confadmin\services\org.universAAL.mw.data.representation.properties
+
+===Relation to Context Bus===
+There is no direct dependency between the service bus and the context bus. Hence, you can decide for a node whether it will start only one bus or both buses. For example, a small node that integrates only a small sensor may only use the context bus.
+
+However, there is a strong relation between the two buses on a conceptual level. For both buses ''you define what you actually want'' instead of using a functionality defined by a certain identifier. For the context bus, it would be possible not to use RDF/OWL and send events in form of OSGi services by defining strict interfaces for each event, or by subscribing to a certain 'channel' where each channel needs to be defined properly (probably in a way that is human-understandable but not processable by a machine). In this case, there would be no sophisticated matchmaking (e.g. DeviceService and LampService would not match); extending the model is very difficult and most of the connections between components are – more or less – hardcoded. Also, rule-based reasoning is not easy to realize. To handle context data in AAL environments the current trend goes towards RDF and OWL and the current state of the environment is expressed as RDF triples, the facts of the system (like 'lamp1 hasBrightness 100').
+
+When you subscribe for a certain set of context events you define a ''context event pattern'' that basically describes which events you want to receive. For example, you can define a pattern to say that you only want events for devices or for furniture or for users (that would be the subject of the RDF triple). You can also define which property you are interested in, e.g. a change of the brightness, the location, the managed objects etc. With the Pattern you can define very detailed what events you would like to receive. You describe ''what you actually want''.
+
+For call-based functionality as provided by the service bus, most systems still use a procedural interface like OSGi services or web services/RESTful services which has the disadvantages like not having a sophisticated matchmaking and not having a simple possibility to extend the current model. However, if we assume that there are already shared models in terms of ontologies available as they are needed for the context bus – why not using this for the service bus as well?
+
+With the service profile and request you can do the same for services what you can do for contextual data: you say ''what you actually want''. Methods, as known from OOP, hide most of their semantic meaning in the method name and in the documentation; both parts cannot be easily processed by a machine. With profile and request you put this semantics into the description of profile and request so that it can be processed by a machine. If the service will add an element, you specify an add-effect. If the service can change something you specify a change-effect etc. This processing is then possible without a pre-defined API.
+
+Ideally, profile and request can be processed without further documentation and provide the potential for a very sophisticated automation of the system, also including communication with end users.
+
+There is another relation between the service bus and the context bus: some kinds of requests should always result in an appropriate (set of) context event(s). For example, if you call the service “TurnOn” for a certain lamp (let's call it 'lamp1') it should result in a context event. As you can see from the profile of this service, it defines a change-effect for the property 'hasBrightness'. If this property changes it means that there is a new fact available in the system and this new fact will be transferred to other, interested components via the context bus. Thus, you should receive a context event 'lamp1 hasBrightness 100'. Which context events you can expect can be seen directly in the profile.
+
+===User-specific services===
+So far, profile and request were done without specifying the user for which the service should be called. Sometimes it is needed to make a request for a specific user and this is also possible. If we assume that the user is somehow identified by the system we can pass this information in the request to the server.
+
+That's what the second parameter of the ServiceRequest is for (in our examples so far this value was simply null). The server can retrieve this information via ServiceCall.getInvolvedUser(). ''If the server requests another service during its processing, it should pass this information to the next server. So, even if you don't use this information, it may be helpful for the services that you call''.
+
+If the UI Framework of universAAL is used, the user has to identify himself somehow at the UI Handler (we don't want to go into the details of the identification process at this point, we just assume that it is done somehow). If an entry in the main menu is selected, the UI Handler can pass this information to the according service request for the main menu entry. This is one way to get the current user.
+
+==Misuses==
+There are several ways to misuse the service bus and the modeling that are not easy to detect automatically. This section provides some information about possible misuses that are partially related to ontology modeling and should help you in modeling good ontologies.
+
+Please note, that this is currently not verified by the bus (and it may not be possible to verify it automatically at all). So, your profile and request could match, but you certainly get into trouble when running it in a target environment with other applications.
+
+DO NOT DO IT THAT WAY!
+
+===Modelling behaviour vs data===
+When talking about RDF, it is all about ''data''. What you are modeling is data, what you receive as context event is (a change of) data, when your request a service it operates on data.
+
+This is a paradigm shift from the usual way of creating an API that models ''behaviour''. For example, you would normally create an interface 'LampService' that has the methods 'getLamps', 'turnOn', 'turnOff' etc. With universAAL, you define how the ''data'' is changed, e.g. the brightness of a lamp is changed and you formulate your profile and request accordingly.
+
+There would be a possibility to model these concrete services as separate classes as shown in the following picture; all parameters would be added as a filtering input.
+
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/ServiceBusDetails_Misuse_ModellingBehaviour.png]]
+
+When using this, we have the advantage of a simple interface and of the same interface between services from different vendors; assuming that all vendors would use this ontology.
+
+However, there is no description of what the service actually does and there is no relation between the services. Especially, we do not know that the service 'TurnOn' and 'TurnOff' would do anything with the brightness of a lamp. This information would probably be hidden again in the documentation that is not processable by a machine. Additionally, there is no relation between the services itself, e.g. that the service 'TurnOn' is a special case of the service 'Dim'. There would be a possibility to add this relation to the model by adding an owl:equivalentclass saying that dimming to 100 is equivalent to turning on, but this relation must be added to the ontology, and this kind of modelling can be quite complex compared to the simple model we already have: remember, that we already have the concept 'Lamp' with the property 'hasBrightness' to be able to send this information as context event on the context bus!
+
+===Unrelated data===
+Similar to the previous example, it would be possible to model the data without any relation between the actual values (&rarr; unrelated data). This is shown in the next picture:
+
+[[https://raw.githubusercontent.com/wiki/universAAL/platform/ServiceBusDetails_Misuse_ModellingUnrelatedData.png]]
+
+Please note that there is no relation between 'Lamp' and the Integer value for brightness. The property 'hasBrightness' is only available for a sub class of service ('LampService'). Again, this does not make sense as this does not model the data. When the brightness of a lamp has changed, it should be communicated through the context bus, but there is no direct connection between lamps and their brightness.
+
+Even though not everything should be fired as context event on the context bus (there are certain rules), you should always keep the context bus in mind and, especially, you should model your ontology in a way that all information ''can'' be fired as context event.
+
+If the 'Lamp' gets its property 'hasBrightness', then it does not make sense to have it a second time for the LampService; and if we remove that property from the LampService we end up exactly with the model we have defined at the beginning of this tutorial.
+
+===Making it match “somehow”===
+The worst thing you can do is making it match “somehow”. As the number of effects must be the same for profile and request to match, you could distinguish your different profiles by using a different number of effects. For example, the first profile has one effect, the second profile has two effects, etc.
+
+Although it would match (if you only have ''your'' own clients and servers), there is everything wrong with this approach! There is no meaning in the type of effects, no relation between profile/request and what it actually does, and surely, you will have problems when trying it in a target environment with other applications!
+
+===Passing additional arguments===
+A question that sometimes occurs is: if you already have a profile and request that match (e.g. the turnOn profile/request) – can you pass some additional parameters or values that are not considered in the matchmaking? The answer is: no. And this section should clarify this question.
+
+You cannot pass a parameter without affecting the matchmaking because (more or less) the matchmaking is done according to the parameters. That's also how it is done in 'plain old Java': suppose you have a method
+ void tunOn(String deviceID);
+and you call it with
+ turnOn("kitchenLamp");
+then this would "match" and the java compiler can link the method call with the actual method. Now suppose you want to just "pass an additional parameter" and try to call the method with
+ turnOn("kitchenLamp", "additionalInfo");
+then this would not match (the method has only one parameter) and the java compiler complains about it. If you want to pass this additional parameter you have to ''extend'' the API, i.e. you have to provide a method that takes this additional parameter.
+
+Now to the "universAAL way" of doing things. The service profile describes what the service does and the service request describes what you want to achieve. Basically, a service describes in its profile the inputs and the results of the service which are either return value(s) and/or effects (add, remove, or change). For turnOn you would formulate your profile to take a filtering input (the device URI) and a change effect for the property "brightness" to 100 (being a brightness value in percent, if the ontology is modelled this way). The effect is only applied to the device given as input (hence, the word "filtering input" - you first filter the set of all devices to be only this specific device and then you apply the effect on it).
+
+In universAAL, the API is the API of the buses (which is fixed) AND the extendible set of ontologies (which can be extended for different domains like devices, agenda, calendar, measurement..). Again, if something is not possible, you have to ''extend'' the API, which is in our case the ontologies.
+
+But you should always consider one basic fact: ''you should not use the service bus for the communication between exactly your two components''. If you are writing a server and a client (or service callee and caller), then you should always do this in a way that it is independent of your concrete implementation. If you want to pass an additional parameter - what would this be? What is the meaning of this parameter? And ''how would other services from other vendors use it?'' Is this parameter required?
+
+For the example (turnOn) this means: the services defines the basic parameters that are required to describe what the service actually does. This can be implemented by a provider of ZigBee devices, by a provider of KNX devices, or whatever. It is always the same profile because it's always the same functionality, and thereby the service is independent of the concrete implementation and underlying protocol. In your request you are just saying "set the brightness of device x", no need to add protocol-specific parameters. But if the profile expects an additional parameter, then EVERY request (from ''every'' vendor) needs to provide this parameter for a matching. And they can only know of the meaning of this parameter if it is modelled in an ontology and if they know about this ontology.
+
+==Conclusion and further reading==
+This tutorial has provided some detail about the service bus, its usage, its meaning, and some future plans. Hopefully, it will help to understand the service bus and its place in the universAAL ecosystem.
+
+We have seen that it is not that complicated to create a profile and a request (with some knowledge presupposed). However, there has been some effort to provide simplifications and abstractions on top of this bus, most notably the Utility API and AAPI.
+
+The '''Utility API''' provides an abstraction of all three buses: context, service and UI. It basically does the same as what is already provided by the service bus, but it does this in a slightly different way. Thus, it is also a matter of taste whether to use the bus directly or the Utility API. Please note, that the Utility API was created before the helper methods of the service bus existed and at that time the difference between those two APIs was much bigger. An example for the profile of the dimming service:
+ Profile prof2 = new Profile(new LampService(SERVICE_TURN_DIM));
+ prof2.put(Path.at(DeviceService.PROP_CONTROLS), Arg.in(Lamp.MY_URI),
+   INPUT_LAMP_URI);
+ prof2.put(Path.at(DeviceService.PROP_CONTROLS).to(Lamp.PROP_SOURCE_BRIGHTNESS)
+   ,Arg.change(TypeMapper.getDatatypeURI(Integer.class)), INPUT_BRIGHTNESS);
+As you can see, property paths are simply defined with Path.at. Line 1 creates the profile, line 2 adds a filtering input at path 'controls', and line 3 adds an input with change-effect at path 'controls – hasBrightness'.
+
+Utility API and the API of the service bus are compatible, so you can use them interchangeably.
+
+More information can be found in a [https://github.com/universAAL/utilities/wiki/Utility-API separate tutorial].
+
+The '''Annotation-based API (AAPI)''' uses an approach that is more similar to OSGi services and it defines interfaces and methods that are annotated with universAAL-specific extensions. The following example defines a LampService as interface with the two methods getControlledLamps and turnOff.
+ @UniversAALService(namespace = LampServiceInterfaceLevel1.namespace, name = "LampService")
+ @OntologyClasses(value = { LampService.class })
+ public interface LampServiceInterfaceLevel1 {
+   public final static String namespace =
+      "http://ontology.igd.fhg.de/LampService.owl#";
+   @ServiceOperation(value = "getControlledLamps")
+   @Output(name = "controlledLamps", propertyPaths =
+      { LampService.PROP_CONTROLS })
+   public Lamp[] getControlledLamps();
+   @ServiceOperation
+   @ChangeEffect(propertyPaths = { LampService.PROP_CONTROLS,
+      Lamp.PROP_SOURCE_BRIGHTNESS }, value = "0", valueType = Integer.class)
+   public void turnOff(@Input(name = "lampURI", propertyPaths =
+      { LampService.PROP_CONTROLS }) Lamp lamp);
+ }
+This interface can be defined in the ontology itself or in a separate bundle because the same interface can be used by the server and the client. The server implements this interface and the client queries the implementation and uses it.
+
+There are three levels of annotated API, the third level is most similar to usual procedural methods and the first level realizes the full ontological API. Therefore, the first level is compatible with regular universAAL services; you can use AAPI for the client and regular API for the server and vice versa.
+
+More information can be found in a [[RD Core AAPI | separate tutorial]].
